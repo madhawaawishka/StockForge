@@ -33,14 +33,6 @@ load-tests/results/
 # jqwik's local record of failed property-test seeds (machine-specific)
 .jqwik-database
 
-# Terraform: local state and variable values never go to Git (the provider lock file does)
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-!*.tfvars.example
-crash.log
-
 # Python bytecode
 __pycache__/
 *.pyc

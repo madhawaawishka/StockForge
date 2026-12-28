@@ -26,16 +26,17 @@ This file is the single source of truth for **where the build is**. Every workin
 ## Current status
 | Item | Value |
 | :--- | :--- |
-| Phase | **All six weeks complete** (Tier 1 and Tier 2; Tier 3 Terraform validated, not applied). Remaining items are owner actions and stretch goals, see Next steps |
-| Active branch | `fix/project-audit` (from `main` at `0bb9a0a`), **uncommitted**: the owner reviews, commits and pushes |
+| Phase | **All six weeks complete** (Tier 1 and Tier 2). The project runs locally only; the optional AWS part of Tier 3 was removed. Remaining items are owner actions and stretch goals, see Next steps |
+| Active branch | `chore/remove-terraform` (from `main` at `ce37ea5`, which contains the merged `fix/project-audit`), **uncommitted**: the owner reviews, commits and pushes |
 | Build status | 2026-12-28, Spring Boot 4.1.4, JDK 23: 267 unit/architecture + 96 integration tests, 0 failures. Two full `./mvnw verify` runs were green (267 + 95); after the last code change (dead-letter replay, +1 IT) the full run stopped at the gateway when Windows ran out of memory, and the remaining modules were verified in a second run |
 | System test | 2026-12-28: `scripts/verify-readme.sh` **45/45**; after the replay fix 40/40 up to the Grafana step (monitoring containers off to save memory). k6 smoke and flash sale, engineering proof acts 1, 2, 3, 5, invariants and all 8 dashboard steps (headless Edge) pass. Trivy: 0 CRITICAL, 2 HIGH (Ubuntu `login`/`passwd`) per image |
-| CI on GitHub | **Still never concluded green.** The billing lock is gone. Two causes fixed on this branch, not yet proven on GitHub: the Trivy action version did not resolve (now pinned by commit SHA), and the image scan failed on CRITICAL CVEs (0 left locally). The latest `main` run never started |
+| CI on GitHub | **Not green yet, one job left.** On `ce37ea5` (run 64) every job ran its steps and passed, including *Build and test* and the full-stack job, except the Trivy scan: two CRITICAL findings, both in the Terraform files. Those files are removed on this branch; not yet proven on GitHub |
 | Last updated | 2026-12-28 |
 
 ## Next steps
-1. Owner: review and commit `fix/project-audit`, push, open a PR; then check that every *CI* job actually ran its steps
-   and concluded green. After that, enable branch protection on `main` requiring *Build and test*.
+1. Owner: review and commit `chore/remove-terraform`, push, open a PR; then check that every *CI* job concluded
+   green. After that, enable branch protection on `main` requiring *Build and test*, and comment `@dependabot rebase` on
+   the open Dependabot PRs (they fail on causes already fixed on `main`).
 2. Owner: decide the LICENSE and whether `docs/career/` stays public (open questions below).
 3. Owner, optional clean-up: `docs/assets/stockforge-demo.gif` and `scripts/build_demo_gif.py` are superseded (nothing
    links to them).
@@ -101,10 +102,10 @@ are marked *(audit)*; see the Session 6 log for what was wrong before.
 - [x] W5-06 Toxiproxy failure-injection tests (§27) *(audit: previous "chaos" tests used mocks; now `InventoryChaosIT` with Toxiproxy)*
 - [x] W5-07 Postmortem(s) for real bugs found (§36) *(audit: previous postmortems were fictional; six real ones now)*
 
-### Week 6 — Hardening and presentation (Tier 1/2, some Tier 3)
+### Week 6 — Hardening and presentation (Tier 1/2)
 - [x] W6-01 Security pass: OWASP API Top 10 review, authorization tests, Trivy/dependency scanning (§28) — `docs/security.md`, `OrderQueriesTest`, Trivy in CI
 - [x] W6-02 Dockerfiles (multi-stage, non-root), full compose stack, graceful-shutdown test (§33) — `Dockerfile`, `docker-compose.yml` profiles, `InventoryChaosIT.aStoppingInstanceDrainsInFlightRequestsAndLosesNoEvents`
-- [x] W6-03 Terraform + optional AWS deployment (Tier 3) (§34) — `infra/terraform`, `fmt` + `validate` pass; **not applied**
+- [ ] W6-03 ~~Terraform + optional AWS deployment (Tier 3) (§34)~~ — **dropped** 2026-12-28 by the owner: the project is local only (Session 12)
 - [x] W6-04 Final README with results, C4 + sequence diagrams, demo GIF (§36, §39) — README, diagrams and the live-run showcase GIF done (Session 10)
 - [x] W6-05 Resume bullets + interview prep notes (§40, §41) — `docs/career/`
 
@@ -130,7 +131,7 @@ Short pointers; full reasoning lives in `docs/decisions/`.
 | 2026-10-13 | Versioned event envelope, additive changes, golden-file contracts | [ADR-012](docs/decisions/ADR-012-event-schema-evolution.md) |
 | 2026-10-13 | Shared infrastructure library `libs/messaging` | [ADR-013](docs/decisions/ADR-013-shared-messaging-library.md) |
 | 2026-10-13 | Blocking consumer retries, then `<topic>.DLT` + admin replay | [ADR-014](docs/decisions/ADR-014-consumer-retries-and-dead-letters.md) |
-| 2026-10-14 | G1 selected explicitly, 2 CPUs per JVM container, 1 vCPU / 2 GB per Fargate task | docs/benchmarks/README.md (profiling) |
+| 2026-10-14 | G1 selected explicitly, 2 CPUs per JVM container | docs/benchmarks/README.md (profiling) |
 | 2026-10-14 | Gateway actuator on a separate, unpublished management port (8180) | docs/security.md (API8) |
 | 2026-10-16 | Availability answers conditional GETs with a weak ETag over the stock state | `CatalogController`, `GatewayApiIT` |
 | 2026-10-16 | Counters that alerts read are registered at start-up; saga reasons are a closed enum | POSTMORTEM-007 |
@@ -138,6 +139,7 @@ Short pointers; full reasoning lives in `docs/decisions/`.
 | 2026-10-16 | README promises are an executable check in CI (`scripts/verify-readme.sh`) | `.github/workflows/ci.yml` |
 | 2026-12-28 | CORS and the demo page are off by default; only the local setups enable them | docs/security.md (API8), `GatewayApiIT` |
 | 2026-12-28 | Consumers ignore unknown event fields; a replay covers only what was in the DLT when it started | ADR-012, ADR-014 |
+| 2026-12-28 | Local only: no cloud deployment, Terraform removed | Owner decision; Deviations (§34) |
 
 ## Deviations from the specification
 | Spec says | What we do | Why |
@@ -149,6 +151,7 @@ Short pointers; full reasoning lives in `docs/decisions/`.
 | §12 API table (no product-creation endpoint listed) | `POST /api/v1/admin/products`, `…/stock-adjustments`, `…/dead-letters/{topic}/replay` | Admin prefix gives security a single path rule to protect |
 | "services share no code" (CLAUDE.md) | `libs/messaging` is shared infrastructure | Four divergent copies had four bugs (ADR-013) |
 | §25 Loki for logs | Logs are structured JSON to stdout; not shipped to Loki | The OTLP log exporter needs an appender bridge; traces and metrics cover the investigations done so far |
+| §34 optional AWS + Terraform deployment (Tier 3) | Not included | The owner runs the project locally only; unused, never-applied infrastructure code would claim experience the project does not show |
 | NFR-5 sold-out P99 < 50 ms | Measured 25–119 ms at 500 req/s on one laptop | Requests queue behind the hot row in the first second; a gateway-side sold-out flag is the planned fix |
 
 ## Open questions for the project owner
@@ -173,6 +176,30 @@ Short pointers; full reasoning lives in `docs/decisions/`.
 
 ## Session log
 _Newest first._
+
+### Session 12 — 2026-12-28 — Terraform removed, last red CI job (W6-01, W6-03)
+**Goal (owner):** GitHub Actions still fails; then: the project is local only, remove all Terraform.
+
+**Cause of the red CI:** the Trivy job never got as far as scanning before (its action version did not resolve). Now it
+does, and its only two CRITICAL findings were in the Terraform (plain HTTP listener, unrestricted outbound traffic).
+
+**Done**
+- Deleted `infra/` (never applied, so nothing exists in AWS), its CI job, its Dependabot entry and its ignore rules.
+- Removed the Terraform and AWS claims from the resume bullets, security review, benchmarks, guides and CLAUDE.md.
+- Kept: the original specification (§34 is recorded under Deviations) and older session logs, which are history.
+
+**Verification**
+- CI's Trivy 0.70.0 `fs` scan, run on the host against the tracked files: failed before, passes now (0 CRITICAL).
+- Workflow and Dependabot files parse, no job depends on the removed one, `docker compose config` is valid, no broken
+  Markdown links, no Terraform or AWS mention left outside this file and the specification.
+- Not run: `./mvnw verify` and an image build (only comments changed in the `Dockerfile` and `docker-compose.yml`, no Java
+  or SQL; Docker was down after Windows ran out of memory).
+
+**Found, not fixed (waiting for the owner)**
+- Demo page: the "Gateway" dot is always green; the stock bar shows 50/25/25 until a product loads; step 1 says nothing
+  when creating the product fails.
+- Grafana's "Invariant violations" shows 0 when the metric is missing (`or vector(0)`).
+- "5,000 concurrent buyers" in `docs/career/` and `RUNNING_AND_TESTING_GUIDE.md`: they arrived at 500/s over 10 s.
 
 ### Session 11 — 2026-12-28 — Whole-project audit: leftovers and incorrect things
 **Goal (owner):** go through the whole project and fix everything left over or wrong.

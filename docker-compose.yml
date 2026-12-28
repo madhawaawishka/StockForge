@@ -4,8 +4,8 @@
 #   docker compose --profile apps up -d --build   the whole system in containers; the API is at http://localhost:8080
 #   docker compose --profile tools up -d          adds Kafka UI at http://localhost:8090
 #
-# All credentials below exist only in this local stack and are not secrets (CLAUDE.md). Real environments inject them
-# from a secret store (see infra/terraform).
+# All credentials below exist only in this local stack and are not secrets (CLAUDE.md). A real environment would
+# inject them from a secret store.
 name: stockforge
 
 # Shared settings for the five Spring Boot services.

@@ -44,8 +44,8 @@ COPY --from=layers /layers/extracted/spring-boot-loader/ ./
 COPY --from=layers /layers/extracted/snapshot-dependencies/ ./
 COPY --from=layers /layers/extracted/application/ ./
 USER 10001:10001
-# The root file system is read-only at run time and Tomcat needs /tmp. ECS mounts a task volume as root:root 0755, which
-# this user could not write to, unless the image declares the path: then the volume inherits its 1777 mode.
+# The root file system is read-only at run time and Tomcat needs /tmp. Declaring the path makes a volume mounted
+# there inherit its 1777 mode, so this user can write to it.
 VOLUME ["/tmp"]
 # Size the heap from the container's memory limit, and let the orchestrator restart a JVM that ran out of memory
 # rather than keep a half-broken one alive. G1 is chosen explicitly: with fewer than 2 CPUs or 1792 MB the JVM would
