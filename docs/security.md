@@ -83,7 +83,7 @@ name is a dead-letter topic for replay, which is checked against a fixed allow-l
 
 ## API8 — Security misconfiguration
 - **Only the gateway is exposed.** Compose publishes only the gateway's API port; internal services, Kafka and Redis
-  ports used by containers stay on the compose network. In AWS only the ALB is public (infra/terraform).
+  ports used by containers stay on the compose network.
 - The gateway's actuator (health, metrics) runs on a separate management port (8180) that is not published.
 - API documentation (OpenAPI, Swagger UI) is off unless enabled (`*_API_DOCS_ENABLED`).
 - The demo page at `/` signs its own tokens with the local development key, so it is off unless
@@ -95,8 +95,8 @@ name is a dead-letter topic for replay, which is checked against a fixed allow-l
   and answered with a generic `internal-error`.
 - Containers: non-root user (uid 10001, no shell), read-only root filesystem with a `/tmp` tmpfs,
   `no-new-privileges`, all Linux capabilities dropped, JRE-only runtime image.
-- Spring Security's default headers (`X-Content-Type-Options`, `Cache-Control`, `X-Frame-Options`); HSTS applies once
-  TLS terminates at the load balancer.
+- Spring Security's default headers (`X-Content-Type-Options`, `Cache-Control`, `X-Frame-Options`); the local stack
+  is plain HTTP, so HSTS does not apply to it.
 - Database: one role per service that can reach only its own schema (ADR-002); `public` schema revoked.
 
 *Tests:* `GatewayApiIT.SecureDefaults` (no CORS, no demo page and no API documentation by default), `LocalDemoIT` (what
@@ -123,12 +123,12 @@ MEDIUM or above on 2026-10-14).
 | Control | Where |
 | :--- | :--- |
 | Secret scanning of the full history | gitleaks job in `ci.yml` |
-| Dependency, secret and IaC scanning, results in GitHub code scanning | Trivy `fs` job; fails on CRITICAL |
+| Dependency, secret and Dockerfile scanning, results in GitHub code scanning | Trivy `fs` job; fails on CRITICAL |
 | Container image scanning | Trivy `image` on all five images in the `system` job; fails on CRITICAL |
 | Static analysis on every compile | Error Prone, warnings are errors |
 | Contract compatibility | `buf lint` / `buf breaking` |
 | Least-privilege workflow tokens | `permissions: contents: read` by default; script-injection-safe inputs in `load-test.yml` |
-| Dependency updates | Dependabot (Maven, GitHub Actions, Docker Compose, Dockerfile base images, Terraform) |
+| Dependency updates | Dependabot (Maven, GitHub Actions, Docker Compose, Dockerfile base images) |
 | Workflow and script linting | `actionlint` (includes shellcheck of every `run:` step), `shellcheck` of `scripts/` |
 
 ### Image scan, 2026-12-28
@@ -169,7 +169,7 @@ scanning.
   service mesh or Spring gRPC's TLS support with per-service certificates).
 - **HS256 shared key.** A real deployment should validate RS256/ES256 tokens from an identity provider's JWKS endpoint;
   key rotation then needs no coordinated restart.
-- **No WAF / bot management** in front of the ALB; rate limits are per user, not per IP or device fingerprint, so
+- **No WAF / bot management** in front of the gateway; rate limits are per user, not per IP or device fingerprint, so
   many accounts can still add up.
 - **Fail-open rate limiting** (ADR-010) trades abuse protection for availability during a Redis outage — a conscious
   choice with an alert, but a choice.

@@ -23,6 +23,6 @@ Useful everywhere:
 
 ```bash
 docker compose ps                                   # what is running and healthy
-docker compose logs --since 10m inventory-service  # ECS JSON logs; every line carries trace.id
+docker compose logs --since 10m inventory-service  # structured JSON logs; every line carries trace.id
 ./scripts/verify-invariants.sh                      # database-level invariant check (exits non-zero on violation)
 ```

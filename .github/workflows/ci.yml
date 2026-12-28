@@ -106,24 +106,6 @@ jobs:
       - name: Dashboards are valid JSON
         run: for f in observability/grafana/dashboards/*.json; do jq empty "$f"; done
 
-  terraform:
-    name: Terraform (fmt and validate)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: infra/terraform
-    steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.13.3
-      - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false -input=false
-        working-directory: infra/terraform/environments/dev
-      - run: terraform validate
-        working-directory: infra/terraform/environments/dev
-
   security-scan:
     name: Dependency and configuration scan (Trivy)
     runs-on: ubuntu-24.04
@@ -133,7 +115,7 @@ jobs:
       security-events: write # upload findings to GitHub code scanning
     steps:
       - uses: actions/checkout@v7
-      - name: Scan dependencies, Dockerfile and Terraform
+      - name: Scan dependencies and Dockerfile
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs

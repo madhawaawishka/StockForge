@@ -63,7 +63,7 @@ service answering each reservation in 10–18 ms. A Java Flight Recorder profile
   the benchmark started on a cold JVM and measured warm-up, not the system.
 
 Fixes, all in the repository: G1 selected explicitly in the image (`JAVA_TOOL_OPTIONS`), 2 CPUs per JVM in compose,
-1 vCPU / 2 GB per task in Terraform, and a warm-up phase in the method above. Same workload afterwards: P99 230 ms,
+and a warm-up phase in the method above. Same workload afterwards: P99 230 ms,
 zero errors. The profile is reproducible with
 `-XX:StartFlightRecording=filename=/profiling/gateway.jfr,settings=profile` and `jfr print --events
 jdk.ExecutionSample,jdk.ThreadCPULoad,jdk.ContainerCPUThrottling`.
@@ -87,7 +87,7 @@ product, the 1 s connection timeout turns the queue into 503s, and the gateway's
 state) extends a 1.4 s stall into a few seconds of shedding. The same stalls explain the soak's reservation tail.
 
 What this means beyond the laptop: on a hot row, **commit (WAL flush) latency is the floor of every sale**, because
-the row lock is held until the commit is durable. Production storage with ~1 ms fsync (RDS gp3/io2) makes this a
+the row lock is held until the commit is durable. Faster storage with ~1 ms fsync would make this a
 non-issue at these rates; the levers if it were not are faster WAL storage, `synchronous_commit = off` for the
 reservation transaction (trading the last few hundred ms of acknowledged reservations on a crash for latency — not
 done here), or splitting a product's stock into several rows.

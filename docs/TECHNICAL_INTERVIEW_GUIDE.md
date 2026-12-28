@@ -39,7 +39,7 @@
   * *Code Reference:* [docs/architecture/README.md](architecture/README.md), [ADR-002](decisions/ADR-002-schema-per-service.md).
 * **Trap / Follow-up Defense:**
   * *Interviewer:* "Isn't 5 microservices overkill for a single database instance?"
-  * *Defense:* "In production, each service maps to its own physical database or RDS cluster. In this repository, we enforce logical isolation via **schema-per-service** (`inventory`, `ordering`, `payment`, `notification`) with separate PostgreSQL users and roles ([`01-roles-and-schemas.sql`](../database/init/01-roles-and-schemas.sql)). Microservices are forbidden from joining across schemas; cross-domain data exchange happens strictly via Protobuf/gRPC contracts or versioned Kafka events. Each service's database role can reach only its own schema, so PostgreSQL itself enforces the boundary; ArchUnit enforces the layering inside each service."
+  * *Defense:* "In production, each service maps to its own physical database or cluster. In this repository, we enforce logical isolation via **schema-per-service** (`inventory`, `ordering`, `payment`, `notification`) with separate PostgreSQL users and roles ([`01-roles-and-schemas.sql`](../database/init/01-roles-and-schemas.sql)). Microservices are forbidden from joining across schemas; cross-domain data exchange happens strictly via Protobuf/gRPC contracts or versioned Kafka events. Each service's database role can reach only its own schema, so PostgreSQL itself enforces the boundary; ArchUnit enforces the layering inside each service."
 
 ---
 

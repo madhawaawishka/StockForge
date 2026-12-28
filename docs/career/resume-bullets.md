@@ -6,7 +6,7 @@ claim points to code or a test you can open in an interview. Re-measure before q
 ## Entry — pick 4 or 5 bullets
 
 **StockForge — High-Concurrency Inventory & Reservation Platform** · Java 21, Spring Boot 4, PostgreSQL, Redis, Kafka,
-gRPC, Docker, Terraform (AWS) · github.com/madhawaawishka/StockForge
+gRPC, Docker · github.com/madhawaawishka/StockForge
 
 - Built a flash-sale reservation system across 5 microservices that sold **exactly 500 of 500 units to 5,000
   concurrent buyers at 500 req/s with 0 oversells**, using an atomic conditional `UPDATE` and database-enforced stock
@@ -25,8 +25,7 @@ gRPC, Docker, Terraform (AWS) · github.com/madhawaawishka/StockForge
 - Cut the background workers' polling queries from **55 ms and 328 ms to 0.8 ms and 0.4 ms** on 0.5–1.15 M-row tables
   with partial indexes, validated with `EXPLAIN ANALYZE` on a seeded dataset.
 - Instrumented the platform with Micrometer/OpenTelemetry (traces propagated through Kafka), SLO **burn-rate alerts
-  covered by `promtool` unit tests**, Grafana dashboards and runbooks; shipped non-root, read-only container images and
-  a validated Terraform design for ECS Fargate, RDS, ElastiCache and MSK.
+  covered by `promtool` unit tests**, Grafana dashboards and runbooks; shipped non-root, read-only container images.
 
 ## Role-specific optional bullets (swap in depending on target role)
 

@@ -23,7 +23,6 @@ The full specification is [high_concurrency_inventory_reservation_project_specif
 | README promises against a running stack | `bash scripts/verify-readme.sh` (`BASE_URL=…` / `COMPOSE_PROJECT_NAME=…` for a non-default stack) |
 | Dev JWT | `python scripts/dev-token.py [--admin]` |
 | Alert-rule tests | `docker run --rm -v "$PWD/observability/prometheus:/cfg" -w /cfg --entrypoint promtool prom/prometheus:v3.5.0 test rules alert_rules_test.yml` |
-| Terraform checks | `terraform fmt -check -recursive` in `infra/terraform`, `terraform init -backend=false && terraform validate` in `environments/dev` |
 
 Ports: gateway HTTP 8080 (management 8180), inventory 8081 / gRPC 9091, order 8082 / gRPC 9092, payment 8083,
 notification 8084; PostgreSQL 5432, Redis 6379, Kafka 9092 (host) / 19092 (containers), Grafana 3000, Prometheus 9090,
@@ -36,7 +35,7 @@ Windows notes:
 - `spring-boot:run` forks the application JVM; stopping Maven does not stop it. Free port 8081 by stopping the process that listens on it.
 - Port 8080 may be held by Windows HTTP.sys (PID 4); publish the gateway elsewhere with `GATEWAY_PUBLIC_PORT`.
 - Shell scripts created on Windows are committed without the executable bit (this kept CI from ever running, POSTMORTEM-001): run `git update-index --chmod=+x <file>` for new scripts, and call scripts with `bash` in workflows.
-- Large downloads inside Docker (Maven artifacts, Terraform providers) occasionally break off; retry, or download on the host and mount (e.g. `terraform init -plugin-dir`).
+- Large downloads inside Docker (Maven artifacts) occasionally break off; retry.
 - Other local projects may run containers named `api-gateway`, `order-service`, … — always address StockForge containers through `docker compose` (project `stockforge`).
 
 ## Architecture rules (enforced by ArchUnit — do not break them)
