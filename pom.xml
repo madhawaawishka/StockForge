@@ -37,7 +37,7 @@
         <!-- Security overrides of transitive versions with fixed HIGH CVEs (Trivy image scan 2026-12-28, docs/security.md):
              lz4 and snappy come from kafka-clients 4.2.2, Guava from grpc-java. Delete each line once the library that
              brings it ships the same or a newer version, and confirm that with an image scan. -->
-        <lz4-java.version>1.11.4</lz4-java.version>
+        <lz4-java.version>1.17.0</lz4-java.version>
         <snappy-java.version>1.1.10.9</snappy-java.version>
         <guava.version>33.7.2-android</guava.version>
 
