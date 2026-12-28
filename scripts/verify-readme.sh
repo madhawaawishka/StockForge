@@ -152,13 +152,19 @@ expect 201 "an admin adjusts stock"
 request POST "/api/v1/admin/products/$PRODUCT/stock-adjustments" "$ADMIN" '{"delta":5,"reason":"restock"}' -H "Idempotency-Key: $ADJ_KEY"
 if [ "$(header Idempotent-Replayed)" = true ]; then pass "a repeated adjustment is replayed, not applied twice"; else fail "adjustment replay" "$HEADERS"; fi
 
-limited=""
+# In parallel: the bucket (10) refills by one per second, so sequential requests on a slow machine never empty it.
 BURSTER=$(token)
-for _ in $(seq 1 15); do
-    request POST /api/v1/reservations "$BURSTER" "{\"productId\":\"$PRODUCT\",\"quantity\":1}" -H "Idempotency-Key: $(key)"
-    [ "$STATUS" = 429 ] && { limited=yes; break; }
+BURST_KEY=$(key)
+burst_dir=$(mktemp -d)
+for i in $(seq 1 15); do
+    curl -s -o /dev/null -D "$burst_dir/$i" -X POST "$BASE_URL/api/v1/reservations" -H "Authorization: Bearer $BURSTER" \
+        -H "Idempotency-Key: $BURST_KEY-$i" -H 'Content-Type: application/json' \
+        -d "{\"productId\":\"$PRODUCT\",\"quantity\":1}" &
 done
-if [ -n "$limited" ] && [ -n "$(header Retry-After)" ]; then pass "a burst from one user is rate limited (429 + Retry-After)"; else fail "rate limit" "$STATUS $BODY"; fi
+wait
+limited=$(grep -lE '^HTTP/[0-9.]+ 429' "$burst_dir"/* | head -1 || true)
+if [ -n "$limited" ] && grep -qi '^retry-after:' "$limited"; then pass "a burst from one user is rate limited (429 + Retry-After)"; else fail "rate limit" "$(head -qn 1 "$burst_dir"/* | sort | uniq -c)"; fi
+rm -rf "$burst_dir"
 
 section "Dead-letter replay"
 MSYS_NO_PATHCONV=1 docker compose exec -T kafka sh -c \
@@ -170,6 +176,8 @@ request POST "/api/v1/admin/dead-letters/not-a-topic/replay" "$ADMIN" ""
 expect 400 "only the platform's topics can be replayed"
 
 section "Operational URLs"
+request GET / "" ""
+case "$STATUS $BODY" in 200*StockForge*) pass "the demo dashboard is served" ;; *) fail "demo dashboard" "$STATUS" ;; esac
 request GET /swagger-ui.html "" "" -L
 expect 200 "Swagger UI is served"
 request GET /v3/api-docs "" ""

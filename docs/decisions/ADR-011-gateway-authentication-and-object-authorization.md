@@ -22,7 +22,7 @@ caller logged in?" but not "does the caller own object 42?" (spec §28).
 ## Consequences
 - An authorization bug in the gateway cannot leak another user's order, because the owning service checks again.
 - Key rotation for HS256 needs a coordinated restart. A real identity provider would switch the resource server to
-  asymmetric keys from a JWKS endpoint; that is configuration, not code.
+  asymmetric keys from a JWKS endpoint; that replaces one bean (`jwtDecoder`).
 - Service-to-service gRPC is plaintext inside the private network in this project; mTLS is listed as future work in
   `docs/security.md`.
 

@@ -100,7 +100,7 @@ services:
       KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # Topics are created explicitly with chosen partition counts, never by accident (spec §18). Each service
-      # declares the topics it owns at startup (stoc9kforge.messaging.topics.declare).
+      # declares the topics it owns at startup (stockforge.messaging.topics.declare).
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
     healthcheck:
@@ -254,6 +254,9 @@ services:
       # Local-only HMAC key, identical to application-local.yml and load-tests/lib/auth.js (not a secret).
       GATEWAY_JWT_SECRET: stockforge-local-development-only-hmac-key
       GATEWAY_PAYMENT_SIMULATION: "true"
+      # The demo page at "/" and web/index.html served from another local port; both are off by default.
+      GATEWAY_DEMO_PAGE_ENABLED: "true"
+      GATEWAY_CORS_ALLOWED_ORIGINS: "http://localhost:[*],http://127.0.0.1:[*]"
       GATEWAY_API_DOCS_ENABLED: "true"
       GATEWAY_VIRTUAL_THREADS: ${GATEWAY_VIRTUAL_THREADS:-true}
     healthcheck:

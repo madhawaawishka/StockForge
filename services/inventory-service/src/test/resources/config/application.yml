@@ -14,6 +14,11 @@ springdoc:
     enabled: true
 
 spring:
+  data:
+    redis:
+      # Production treats a Redis slower than 100 ms as a cache miss. On a busy build machine that makes cache tests fail
+      # at random; InventoryChaosIT, which tests the outage behaviour, keeps the production value.
+      timeout: 5s
   datasource:
     hikari:
       # Tests check correctness under contention, not latency: let requests queue for a connection.

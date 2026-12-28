@@ -110,6 +110,7 @@ class InventoryChaosIT {
         properties.put("spring.datasource.hikari.validation-timeout", "1000");
         properties.put("spring.data.redis.host", host);
         properties.put("spring.data.redis.port", TOXIPROXY.getMappedPort(REDIS_PROXY_PORT));
+        properties.put("spring.data.redis.timeout", "100ms"); // the production value: giving up fast is under test
         properties.put("spring.kafka.bootstrap-servers", KAFKA.getBootstrapServers());
         return properties;
     }

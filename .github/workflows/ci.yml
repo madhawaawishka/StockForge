@@ -43,6 +43,9 @@ jobs:
           java-version: "21"
           cache: maven
 
+      - name: The two copies of the demo page are identical
+        run: cmp web/index.html services/api-gateway/src/main/resources/static/index.html
+
       - name: Validate Docker Compose file
         run: docker compose --profile apps --profile tools config --quiet
 
@@ -131,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Scan dependencies, Dockerfile and Terraform
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scanners: vuln,misconfig,secret
@@ -145,7 +148,7 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
       - name: Fail on critical findings
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scanners: vuln,misconfig,secret
@@ -190,6 +193,11 @@ jobs:
       # rules, Kafka UI, and one trace across all five services — checked against the running stack.
       - name: README promises hold
         run: bash scripts/verify-readme.sh
+
+      # Oversell race, idempotency race, saga compensation and the invariant audit. Act 4 (Kafka outage) is left out: it
+      # stops the broker for about a minute, and InventoryChaosIT covers that failure in the build job.
+      - name: Engineering proof
+        run: python3 scripts/demo/engineering_proof.py --base-url http://localhost:8080 --acts 1 2 3 5
 
       - name: Database invariants hold
         run: bash scripts/verify-invariants.sh

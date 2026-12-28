@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * Feeds payment and inventory events into the checkout saga (spec §16 B). Offsets are committed only after the saga's
  * transaction committed (ack mode RECORD); failures are retried in place and then dead-lettered by the shared error
- * handler, so the partition keeps flowing and per-order ordering is preserved (ADR-011).
+ * handler, so the partition keeps flowing and per-order ordering is preserved (ADR-014).
  */
 @Component
 class SagaEventListeners {

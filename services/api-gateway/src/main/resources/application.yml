@@ -36,6 +36,10 @@ server:
 gateway:
   deadline: ${GATEWAY_DOWNSTREAM_DEADLINE:2s}
   payment-simulation-enabled: ${GATEWAY_PAYMENT_SIMULATION:false}
+  # Local development only: the page signs its own tokens with the local key.
+  demo-page-enabled: ${GATEWAY_DEMO_PAGE_ENABLED:false}
+  # Comma-separated origin patterns of browser apps on other origins; empty = same-origin only.
+  cors-allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS:}
   jwt:
     secret: ${GATEWAY_JWT_SECRET}
     issuer: ${GATEWAY_JWT_ISSUER:stockforge-auth}

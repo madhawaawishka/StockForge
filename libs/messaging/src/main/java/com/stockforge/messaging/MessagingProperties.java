@@ -90,7 +90,7 @@ public record MessagingProperties(
     }
 
     /**
-     * Blocking retries in the listener thread (keeps per-partition order, ADR-011), then the dead-letter topic.
+     * Blocking retries in the listener thread (keeps per-partition order, ADR-014), then the dead-letter topic.
      *
      * @param maxAttempts total deliveries of one message, including the first
      * @param initialBackoff delay before the first retry; doubles up to {@code maxBackoff}, with jitter

@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
@@ -34,15 +34,12 @@
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <!-- Security overrides of versions Spring Boot 4.1.1 manages: Trivy found CRITICAL CVEs in Tomcat 11.0.24 and
-             HIGH ones in Jackson 3.1.5 / 2.21.5 (2026-10-16), all fixed in the patch releases below. Boot's own
-             version properties keep the override in one visible place; delete each line once a Boot release ships
-             the same or a newer version. -->
-        <tomcat.version>11.0.25</tomcat.version>
-        <jackson-bom.version>3.1.7</jackson-bom.version>
-        <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
-        <!-- Transitive dependency of kafka-clients (HIGH CVE in 1.10.1); remove with a kafka-clients release that has it. -->
+        <!-- Security overrides of transitive versions with fixed HIGH CVEs (Trivy image scan 2026-12-28, docs/security.md):
+             lz4 and snappy come from kafka-clients 4.2.2, Guava from grpc-java. Delete each line once the library that
+             brings it ships the same or a newer version, and confirm that with an image scan. -->
         <lz4-java.version>1.11.4</lz4-java.version>
+        <snappy-java.version>1.1.10.9</snappy-java.version>
+        <guava.version>33.7.2-android</guava.version>
 
         <!-- Versions not managed by Spring Boot. gRPC, protobuf, Testcontainers, Awaitility and
              OpenTelemetry versions come from the Spring Boot BOM so every module agrees on them. -->
@@ -55,8 +52,8 @@
         <resilience4j.version>2.4.0</resilience4j.version>
         <jqwik.version>1.10.2</jqwik.version>
         <!-- Code generation must match the runtime versions managed by Spring Boot 4.1 -->
-        <protoc.version>4.35.1</protoc.version>
-        <grpc-codegen.version>1.83.1</grpc-codegen.version>
+        <protoc.version>4.36.2</protoc.version>
+        <grpc-codegen.version>1.84.1</grpc-codegen.version>
         <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
         <protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
     </properties>
@@ -67,6 +64,16 @@
                 <groupId>at.yawk.lz4</groupId>
                 <artifactId>lz4-java</artifactId>
                 <version>${lz4-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>${snappy-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>

@@ -261,6 +261,33 @@ class CheckoutSagaIT {
                 .isOne();
     }
 
+    /** A poison message returns to the dead-letter topic at once; the replay that sent it must not pick it up again. */
+    @Test
+    void aReplayDoesNotPickUpMessagesItSentBackToTheDeadLetterTopic() throws Exception {
+        String poison = "poison-" + UUID.randomUUID();
+        try (KafkaProducer<String, String> producer = new KafkaProducer<>(Map.of(
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafkaConnection.getBootstrapServers()),
+                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class))) {
+            producer.send(new ProducerRecord<>(
+                            Topics.deadLetterTopicOf(Topics.INVENTORY_EVENTS), poison, "{\"not\":\"an envelope\"}"))
+                    .get(10, TimeUnit.SECONDS);
+        }
+        ReplayDeadLettersRequest request = ReplayDeadLettersRequest.newBuilder()
+                .setTopic(Topics.INVENTORY_EVENTS)
+                .setMaxMessages(20)
+                .setActorId(UUID.randomUUID().toString())
+                .build();
+
+        assertThat(orders.replayDeadLetters(request).getReplayed()).isOne();
+
+        // It failed again and is back in the dead-letter topic, where a later replay finds it.
+        await().atMost(TIMEOUT)
+                .untilAsserted(
+                        () -> assertThat(orders.replayDeadLetters(request).getReplayed())
+                                .isOne());
+    }
+
     private Order place(String reservation, String simulation) {
         return orders.createOrder(CreateOrderRequest.newBuilder()
                         .setReservationId(reservation)

@@ -40,3 +40,7 @@ load-tests/results/
 *.tfvars
 !*.tfvars.example
 crash.log
+
+# Python bytecode
+__pycache__/
+*.pyc

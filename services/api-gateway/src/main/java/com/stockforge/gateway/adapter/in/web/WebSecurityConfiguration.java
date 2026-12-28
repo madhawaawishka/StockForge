@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.CorsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -35,6 +36,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.cors.CorsConfiguration;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -45,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       id (UUID). Roles come from the {@code roles} claim.
  *   <li>Catalog reads are public; everything else needs a token; {@code /api/v1/admin/**} needs the ADMIN role.
  *   <li>401 and 403 are RFC 9457 problems like every other error.
+ *   <li>Cross-origin browser access and the demo page are off unless configured ({@link GatewayProperties}).
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -52,7 +55,11 @@ class WebSecurityConfiguration {
 
     @Bean
     SecurityFilterChain apiSecurity(
-            HttpSecurity http, RateLimiter rateLimiter, JsonMapper json, ObjectProvider<Tracer> tracer)
+            HttpSecurity http,
+            GatewayProperties properties,
+            RateLimiter rateLimiter,
+            JsonMapper json,
+            ObjectProvider<Tracer> tracer)
             throws Exception {
         Tracer activeTracer = tracer.getIfAvailable();
         AuthenticationEntryPoint unauthorized = (request, response, failure) -> {
@@ -74,14 +81,8 @@ class WebSecurityConfiguration {
                 request.getRequestURI(),
                 json,
                 activeTracer);
-        http.cors(cors -> cors.configurationSource(request -> {
-                    var config = new org.springframework.web.cors.CorsConfiguration();
-                    config.setAllowedOriginPatterns(List.of("*"));
-                    config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"));
-                    config.setAllowedHeaders(List.of("*"));
-                    config.setExposedHeaders(List.of("Location", "Idempotent-Replayed", "ETag", "Retry-After"));
-                    return config;
-                }))
+        String[] demoPage = properties.demoPageEnabled() ? new String[] {"/", "/index.html"} : new String[0];
+        http.cors(cors -> configureCors(cors, properties.corsAllowedOrigins()))
                 .csrf(csrf -> csrf.disable()) // stateless bearer tokens: no cookies, no CSRF exposure
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(
@@ -89,7 +90,7 @@ class WebSecurityConfiguration {
                                 .permitAll()
                                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                                 .permitAll()
-                                .requestMatchers("/", "/index.html", "/favicon.ico", "/static/**")
+                                .requestMatchers(demoPage)
                                 .permitAll()
                                 .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**")
                                 .permitAll()
@@ -107,6 +108,21 @@ class WebSecurityConfiguration {
                 .addFilterAfter(
                         new RateLimitingFilter(rateLimiter, json, activeTracer), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Without configured origins there is no CORS support at all: browsers only let same-origin pages use the API. */
+    private static void configureCors(CorsConfigurer<HttpSecurity> cors, List<String> allowedOrigins) {
+        if (allowedOrigins.isEmpty()) {
+            cors.disable();
+            return;
+        }
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOriginPatterns(allowedOrigins);
+        config.setAllowedMethods(List.of("GET", "POST"));
+        config.setAllowedHeaders(
+                List.of("Authorization", "Content-Type", "Idempotency-Key", "If-None-Match", "X-Payment-Simulation"));
+        config.setExposedHeaders(List.of("Location", "Idempotent-Replayed", "ETag", "Retry-After"));
+        cors.configurationSource(request -> config);
     }
 
     @Bean

@@ -10,10 +10,20 @@ import com.stockforge.inventory.testsupport.InventoryIntegrationTest;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -26,6 +36,9 @@ class ReservationApiIT {
 
     @Autowired
     private RestTestClient client;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     void reservationLifecycleWithIdempotencyAndCancellation() {
@@ -263,6 +276,55 @@ class ReservationApiIT {
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(PROBLEM_TYPE_BASE + "insufficient-stock");
+    }
+
+    /** A client that times out and retries while its first request is still running must not buy twice (spec §19). */
+    @RepeatedTest(3)
+    void simultaneousRequestsWithTheSameKeyReserveOnce() throws Exception {
+        String productId = createProduct(uniqueSku(), 10);
+        String key = "race-" + UUID.randomUUID();
+        String body = """
+                {"productId": "%s", "userId": "%s", "quantity": 1}
+                """.formatted(productId, UUID.randomUUID());
+        int requests = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<EntityExchangeResult<byte[]>>> answers = new ArrayList<>();
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+            for (int i = 0; i < requests; i++) {
+                answers.add(pool.submit(() -> {
+                    start.await();
+                    return client.post()
+                            .uri("/api/v1/reservations")
+                            .header("Idempotency-Key", key)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(body)
+                            .exchange()
+                            .expectBody()
+                            .returnResult();
+                }));
+            }
+            start.countDown();
+        }
+
+        Set<String> reservationIds = new HashSet<>();
+        int replayed = 0;
+        for (Future<EntityExchangeResult<byte[]>> answer : answers) {
+            EntityExchangeResult<byte[]> result = answer.get();
+            assertThat(result.getStatus().value()).isEqualTo(201);
+            reservationIds.add(JsonPath.read(new String(result.getResponseBody(), StandardCharsets.UTF_8), "$.id"));
+            if ("true".equals(result.getResponseHeaders().getFirst("Idempotent-Replayed"))) {
+                replayed++;
+            }
+        }
+        assertThat(reservationIds).as("every answer names the same reservation").hasSize(1);
+        assertThat(replayed).as("all but the first are replays").isEqualTo(requests - 1);
+        assertThat(jdbc.sql("SELECT available_quantity FROM inventory WHERE product_id = :id")
+                        .param("id", UUID.fromString(productId))
+                        .query(Integer.class)
+                        .single())
+                .as("one unit was taken")
+                .isEqualTo(9);
     }
 
     private String createProduct(String sku, int initialStock) {

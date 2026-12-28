@@ -86,6 +86,11 @@ name is a dead-letter topic for replay, which is checked against a fixed allow-l
   ports used by containers stay on the compose network. In AWS only the ALB is public (infra/terraform).
 - The gateway's actuator (health, metrics) runs on a separate management port (8180) that is not published.
 - API documentation (OpenAPI, Swagger UI) is off unless enabled (`*_API_DOCS_ENABLED`).
+- The demo page at `/` signs its own tokens with the local development key, so it is off unless
+  `GATEWAY_DEMO_PAGE_ENABLED=true`. Only `docker-compose.yml` and the `local` profile set it.
+- No cross-origin browser access unless origins are configured (`GATEWAY_CORS_ALLOWED_ORIGINS`); the local stack allows
+  `localhost` and `127.0.0.1`. Until 2026-12-28 the gateway answered every origin (`*`) and served the demo page in
+  every environment.
 - Errors never contain stack traces or exception messages from libraries; unexpected errors are logged with a trace id
   and answered with a generic `internal-error`.
 - Containers: non-root user (uid 10001, no shell), read-only root filesystem with a `/tmp` tmpfs,
@@ -94,9 +99,9 @@ name is a dead-letter topic for replay, which is checked against a fixed allow-l
   TLS terminates at the load balancer.
 - Database: one role per service that can reach only its own schema (ADR-002); `public` schema revoked.
 
-*Checks:* Trivy misconfiguration scan of the Dockerfile in CI (0 findings at MEDIUM or above on 2026-10-14). API docs
-being off without the opt-in variable was verified by running the service with no profile (session log, 2026-10-09);
-there is no automated test for it yet.
+*Tests:* `GatewayApiIT.SecureDefaults` (no CORS, no demo page and no API documentation by default), `LocalDemoIT` (what
+the local configuration switches on). *Checks:* Trivy misconfiguration scan of the Dockerfile in CI (0 findings at
+MEDIUM or above on 2026-10-14).
 
 ## API9 — Improper inventory management
 - One versioned public API (`/api/v1`), one OpenAPI document generated from the code; internal APIs are gRPC with
@@ -106,7 +111,8 @@ there is no automated test for it yet.
 - Every dependency version is pinned in Maven (BOM-managed), every image by version; Dependabot proposes updates.
 
 ## API10 — Unsafe consumption of APIs
-- Messages from Kafka are untrusted input: envelopes are decoded strictly; undecodable or unknown messages are poison
+- Messages from Kafka are untrusted input: envelopes must have every required field (unknown fields are
+  ignored, ADR-012); undecodable or unknown messages are poison
   and go to the dead-letter topic instead of being half-processed; the inbox makes duplicates harmless.
 - gRPC answers from other services are mapped through explicit status → problem-type tables; unknown statuses become
   a generic error, never a pass-through of the downstream's message.
@@ -125,6 +131,23 @@ there is no automated test for it yet.
 | Dependency updates | Dependabot (Maven, GitHub Actions, Docker Compose, Dockerfile base images, Terraform) |
 | Workflow and script linting | `actionlint` (includes shellcheck of every `run:` step), `shellcheck` of `scripts/` |
 
+### Image scan, 2026-12-28
+The upgrade to Spring Boot 4.1.4 (Tomcat 11.0.30, Jackson 3.1.9 / 2.21.9) and Temurin 21.0.13 made the Tomcat and
+Jackson overrides of October unnecessary; they are gone. Three transitive libraries still had fixed HIGH findings and
+are pinned in the parent `pom.xml`:
+
+| Finding | Brought in by | Pinned to |
+| :--- | :--- | :--- |
+| CVE-2026-106451 in `lz4-java` 1.11.2 | kafka-clients 4.2.2 | 1.11.4 |
+| CVE-2026-93451, CVE-2026-93452, CVE-2026-108106 in `snappy-java` 1.1.10.7 | kafka-clients 4.2.2 | 1.1.10.9 |
+| CVE-2026-102554 in `guava` 33.6.0-android | grpc-java | 33.7.2-android |
+
+After that, every image has **0 CRITICAL** findings and 2 HIGH ones: CVE-2026-150246 in Ubuntu's `login` and `passwd`
+packages. Ubuntu has the fix, but the newest Temurin image does not include it yet. The services run as an unprivileged
+user with `no-new-privileges` and never call those tools; Dependabot will propose the next base image. 96 MEDIUM (49 with a fix
+available, all but one in Ubuntu packages) and 17 LOW findings remain. The one in a library is CVE-2026-118259 in
+`opentelemetry-api` 1.62.0, whose version Spring Boot manages; it is left to the next Boot release.
+
 ### Image scan, 2026-10-16
 A Trivy scan of the five images (built on Spring Boot 4.1.1 and Temurin 21.0.8) found, in every image:
 
@@ -135,10 +158,10 @@ A Trivy scan of the five images (built on Spring Boot 4.1.1 and Temurin 21.0.8) 
 | CVE-2026-106451 in `at.yawk.lz4:lz4-java` 1.10.1 (via kafka-clients) | HIGH | managed at 1.11.4 |
 | OpenSSL and GnuPG packages of the Ubuntu base image | HIGH | base image `eclipse-temurin:21.0.12.1_1` |
 
-Spring Boot 4.1.1 was the newest release, so the library fixes are overrides of Boot's version properties in the
-parent `pom.xml`, each commented with the reason and removable once Boot ships the version. Without them the CI image
-scan, which fails on fixable CRITICAL findings, would have failed the first build. After the fixes, each image has
-**0 CRITICAL and 0 HIGH** findings; 20 MEDIUM (2 of them with a fix available) and 4 LOW remain, reported in GitHub code
+Spring Boot 4.1.1 was the newest release, so the library fixes were overrides of Boot's version properties in the
+parent `pom.xml`, each commented with the reason and removed once Boot shipped the version. Without them the CI image
+scan, which fails on fixable CRITICAL findings, would have failed the first build. After the fixes, each image had
+**0 CRITICAL and 0 HIGH** findings; 20 MEDIUM (2 of them with a fix available) and 4 LOW remained, reported in GitHub code
 scanning.
 
 ## Known gaps and next steps

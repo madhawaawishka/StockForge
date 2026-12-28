@@ -127,7 +127,7 @@ resource "aws_ecs_task_definition" "this" {
     portMappings           = local.port_mappings
     environment            = [for k, v in var.environment_variables : { name = k, value = v }]
     secrets                = [for k, arn in var.secrets : { name = k, valueFrom = arn }]
-    # Tomcat needs a writable /tmp; everything else is read-only.
+    # Tomcat needs a writable /tmp; everything else is read-only. The Dockerfile's VOLUME makes it writable for uid 10001.
     mountPoints = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
     # SIGTERM starts Spring's graceful shutdown (20 s per phase); ECS waits this long before SIGKILL.
     stopTimeout = 30
@@ -161,6 +161,10 @@ resource "aws_ecs_service" "this" {
   launch_type            = "FARGATE"
   enable_execute_command = false
   propagate_tags         = "SERVICE"
+
+  # The default is 0: failed load-balancer checks would count while the JVM is still starting. Same window as the
+  # container health check's startPeriod; only valid for a service behind a load balancer.
+  health_check_grace_period_seconds = var.target_group_arn == null ? null : 60
 
   # Rolling deploys: never fewer healthy tasks than desired; roll back automatically when new tasks fail to start.
   deployment_minimum_healthy_percent = 100
