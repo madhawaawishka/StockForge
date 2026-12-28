@@ -343,6 +343,38 @@ class GatewayApiIT {
         }
     }
 
+    /** Everything that only makes sense on a developer's machine is off unless it is configured (spec §28). */
+    @Nested
+    class SecureDefaults {
+
+        @Test
+        void otherOriginsMayNotCallTheApiFromABrowser() {
+            client.options()
+                    .uri("/api/v1/reservations")
+                    .header(HttpHeaders.ORIGIN, "https://evil.example")
+                    .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .exchange()
+                    .expectStatus()
+                    .is4xxClientError()
+                    .expectHeader()
+                    .doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
+        }
+
+        @Test
+        void theDemoPageIsNotServed() {
+            for (String path : List.of("/", "/index.html")) {
+                client.get().uri(path).exchange().expectStatus().isUnauthorized();
+            }
+        }
+
+        @Test
+        void theApiDocumentationIsNotServed() {
+            for (String path : List.of("/v3/api-docs", "/swagger-ui.html", "/swagger-ui/index.html")) {
+                client.get().uri(path).exchange().expectStatus().isNotFound();
+            }
+        }
+    }
+
     @Nested
     class RateLimiting {
 

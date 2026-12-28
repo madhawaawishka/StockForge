@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StockForge — Interactive Flash-Sale & Saga Demo</title>
+  <link rel="icon" href="data:,">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script>
@@ -56,7 +57,7 @@
       <div class="flex items-center space-x-4">
         <div id="gatewayStatus" class="flex items-center space-x-2 text-xs bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700">
           <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></span>
-          <span class="text-slate-300">Gateway: <strong class="text-white" id="gwHostText">localhost:8088</strong></span>
+          <span class="text-slate-300">Gateway: <strong class="text-white" id="gwHostText">--</strong></span>
         </div>
         <a href="/swagger-ui.html" target="_blank" class="text-xs text-slate-400 hover:text-white transition flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">
           <i class="fa-solid fa-book-open text-indigo-400"></i> Swagger UI
@@ -254,7 +255,7 @@
               <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">15 Simultaneous Buyers</span>
             </div>
             <p class="text-slate-400 text-xs leading-relaxed">
-              Launches 15 simultaneous parallel reservation requests competing for remaining stock. Proves that database row-locking eliminates lost updates: exactly available stock is reserved, losers get clean 409 Conflict, and <strong>Zero units are oversold</strong>.
+              Launches 15 simultaneous parallel reservation requests competing for remaining stock. Compares the stock before and after to check that exactly the available stock is reserved, losers get clean 409 Conflict, and <strong>Zero units are oversold</strong>.
             </p>
           </div>
           <button onclick="runStep8()" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium flex items-center gap-2 shadow-sm whitespace-nowrap self-start md:self-auto">
@@ -502,10 +503,9 @@
 
   <!-- JAVASCRIPT: APPLICATION LOGIC & WEBCRYPTO JWT MINTING -->
   <script>
-    // Configuration: defaults to current gateway origin, or http://localhost:8088 if opened as a local file / live server
-    const BASE_URL = (window.location.protocol === 'file:' || (window.location.port !== '8088' && window.location.port !== '8080'))
-      ? 'http://localhost:8088'
-      : window.location.origin;
+    // The gateway serves this page, so the API is on the same origin. When another local web server serves web/index.html,
+    // name the gateway in the URL: ?gateway=http://localhost:8080
+    const BASE_URL = new URLSearchParams(window.location.search).get('gateway')?.replace(/\/+$/, '') || window.location.origin;
     const LOCAL_SECRET = "stockforge-local-development-only-hmac-key";
 
     // Known Users
@@ -599,7 +599,7 @@
         }
       });
 
-      logConsole("SYSTEM", `Switched active caller to: ${currentUser.label} (${currentUser.id})`);
+      logConsole("SYSTEM", `Switched active caller to: ${esc(currentUser.label)} (${esc(currentUser.id)})`);
     }
 
     function copyCurrentToken() {
@@ -615,7 +615,15 @@
       return key;
     }
 
+    // Text from the server or the user is escaped before it goes into innerHTML.
+    function esc(value) {
+      const el = document.createElement('div');
+      el.textContent = value ?? '';
+      return el.innerHTML.replace(/"/g, '&quot;');
+    }
+
     // --- LOGGING UTILITY ---
+    // "message" is HTML: escape its variable parts with esc().
     function logConsole(method, message, status = null, duration = null) {
       const container = document.getElementById('consoleLogs');
       const row = document.createElement('div');
@@ -671,10 +679,13 @@
         res = await fetch(`${BASE_URL}${path}`, {
           method,
           headers,
+          // Show what the server says now: after a 304 the browser would replay its stored body, including an old
+          // "approximate: false" (the weak ETag deliberately ignores that flag).
+          cache: 'no-store',
           body: body ? JSON.stringify(body) : null
         });
       } catch (err) {
-        logConsole(method, `Network/Connection error to ${path}: ${err.message}`, "ERR");
+        logConsole(method, `Network/Connection error to ${esc(path)}: ${esc(err.message)}`, "ERR");
         throw err;
       }
 
@@ -690,11 +701,11 @@
         headerInfo += ` <span class="text-emerald-400">[Idempotent-Replayed: true]</span>`;
       }
       if (res.headers.get("Location")) {
-        headerInfo += ` <span class="text-slate-400">[Location: ${res.headers.get("Location")}]</span>`;
+        headerInfo += ` <span class="text-slate-400">[Location: ${esc(res.headers.get("Location"))}]</span>`;
       }
 
-      const detailMsg = data && data.detail ? ` - <em>"${data.detail}"</em>` : "";
-      logConsole(method, `${path}${headerInfo}${detailMsg}`, res.status, duration);
+      const detailMsg = data && data.detail ? ` - <em>"${esc(data.detail)}"</em>` : "";
+      logConsole(method, `${esc(path)}${headerInfo}${detailMsg}`, res.status, duration);
       return { status: res.status, headers: res.headers, data };
     }
 
@@ -818,9 +829,10 @@
         document.getElementById('dispResId').textContent = activeReservation.id;
         document.getElementById('lblResExpires').textContent = new Date(activeReservation.expiresAt).toLocaleTimeString();
         document.getElementById('activeReservationBanner').classList.remove('hidden');
-        updateSagaPipeline(1, "PENDING");
+        updateSagaPipeline(1, activeReservation.status);
         onProductSelected(); // refresh stock meter
       }
+      return res;
     }
 
     async function actionPlaceOrder() {
@@ -834,7 +846,7 @@
         extraHeaders['X-Payment-Simulation'] = simulation;
       }
 
-      updateSagaPipeline(2, "PAYMENT_REQUESTED");
+      updateSagaPipeline(2, "PLACING_ORDER");
 
       const res = await apiRequest("POST", "/api/v1/orders", {
         reservationId: activeReservation.id
@@ -843,37 +855,43 @@
       if (res.status === 202) {
         const orderId = res.data.id;
         activeOrder = res.data;
-        updateSagaPipeline(3, "WAITING_KAFKA");
-
-        // Poll order status to show saga progression
-        pollOrderUntilFinal(orderId);
+        updateSagaPipeline(3, res.data.status);
+        return pollOrderUntilFinal(orderId);
       }
+      updateSagaPipeline(1, `ORDER REJECTED (${res.status})`);
+      return null;
     }
 
+    // Resolves to the order's final status, or to the last one seen when the saga takes longer than 30 s.
     async function pollOrderUntilFinal(orderId) {
-      let attempts = 0;
-      const interval = setInterval(async () => {
-        attempts++;
+      let status = null;
+      for (let attempt = 0; attempt < 43; attempt++) {
+        await sleep(700);
         const res = await apiRequest("GET", `/api/v1/orders/${orderId}`);
-        if (res.status === 200) {
-          const ord = res.data;
-          renderOrderAuditHistory(ord.history);
-          if (ord.status === "CONFIRMED") {
-            clearInterval(interval);
-            updateSagaPipeline(4, "CONFIRMED");
-            onProductSelected();
-          } else if (ord.status === "CANCELLED") {
-            clearInterval(interval);
-            updateSagaPipeline(4, "CANCELLED");
-            onProductSelected();
-          } else if (ord.status === "REFUNDED" || ord.status === "REFUND_PENDING") {
-            clearInterval(interval);
-            updateSagaPipeline(4, "REFUNDED");
-            onProductSelected();
-          }
+        if (res.status !== 200) continue;
+        renderOrderAuditHistory(res.data.history);
+        status = res.data.status;
+        if (status !== "PENDING_PAYMENT") {
+          updateSagaPipeline(4, status);
+          onProductSelected();
+          return status;
         }
-        if (attempts >= 10) clearInterval(interval);
-      }, 700);
+      }
+      return status;
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // Availability is cached for about two seconds; wait until the answer comes from the database.
+    async function exactAvailability(productId) {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const res = await apiRequest("GET", `/api/v1/products/${productId}/availability`);
+        if (res.status === 200 && !res.data.approximate) return res.data;
+        await sleep(1000);
+      }
+      return null;
     }
 
     function updateSagaPipeline(step, status) {
@@ -917,7 +935,7 @@
       history.forEach(h => {
         const li = document.createElement('li');
         li.className = "flex items-center justify-between text-slate-300";
-        li.innerHTML = `<span><strong class="text-indigo-400">${h.fromStatus || 'START'}</strong> ➔ <strong class="text-emerald-400">${h.toStatus}</strong> <em>(${h.reason})</em></span> <span class="text-slate-500 text-[10px]">${new Date(h.occurredAt).toLocaleTimeString()}</span>`;
+        li.innerHTML = `<span><strong class="text-indigo-400">${esc(h.fromStatus || 'START')}</strong> ➔ <strong class="text-emerald-400">${esc(h.toStatus)}</strong> <em>(${esc(h.reason)})</em></span> <span class="text-slate-500 text-[10px]">${new Date(h.occurredAt).toLocaleTimeString()}</span>`;
         list.appendChild(li);
       });
     }
@@ -943,55 +961,84 @@
       }
     }
 
+    // Every step reports what the API answered, including when that is not the expected answer.
+    function reportStep(step, ok, message) {
+      const verdict = ok ? `Step ${step} passed` : `Step ${step} FAILED`;
+      logConsole(ok ? "CHECK" : "CHECK FAILED", esc(`${verdict}: ${message}`));
+      alert(`${verdict}\n${message}`);
+    }
+
     // Step 2: Alice Checks Availability & ETag
     async function runStep2() {
       await switchUser('alice');
       const productId = document.getElementById('selProduct').value;
       if (!productId) return alert("Run Step 1 first to create a product.");
-      
-      // First read: 200 OK with ETag
-      const res1 = await apiRequest("GET", `/api/v1/products/${productId}/availability`);
-      const etag = res1.headers.get("ETag");
 
-      // Second read with If-None-Match: 304 Not Modified
-      if (etag) {
-        await apiRequest("GET", `/api/v1/products/${productId}/availability`, null, { "If-None-Match": etag });
-      }
-      alert("Step 2 Complete! Checked availability and verified 304 Not Modified conditional GET!");
+      const path = `/api/v1/products/${productId}/availability`;
+      const first = await apiRequest("GET", path);
+      const etag = first.headers.get("ETag");
+      const second = await apiRequest("GET", path, null, etag ? { "If-None-Match": etag } : {});
+      reportStep(2, first.status === 200 && second.status === 304,
+        `First read: ${first.status}, conditional read with its ETag: ${second.status} (expected 200, then 304).`);
     }
 
     // Step 3: Alice Reserves 1 Unit
     async function runStep3() {
       await switchUser('alice');
       generateNewIdempotencyKey();
-      await actionReserve();
-      alert("Step 3 Complete! Stock reserved atomically with Idempotency-Key.");
+      document.getElementById('txtReserveQty').value = 1;
+      const res = await actionReserve();
+      if (!res) return;
+      reportStep(3, res.status === 201, res.status === 201
+        ? `Reserved 1 unit, reservation ${res.data.id}.`
+        : `Expected 201, got ${res.status}: ${res.data?.detail ?? ''}`);
     }
 
     // Step 4: Idempotent Replay
     async function runStep4() {
       await switchUser('alice');
       if (!activeReservation) return alert("Run Step 3 first to create a reservation.");
-      // Re-send exact same reservation request
-      await actionReserve();
-      alert("Step 4 Complete! Replayed same request. Notice [Idempotent-Replayed: true] in console without extra stock deduction!");
+      const original = activeReservation.id;
+      const res = await actionReserve(); // the same request with the same Idempotency-Key
+      if (!res) return;
+      const replayed = res.headers.get("Idempotent-Replayed") === "true" && res.data?.id === original;
+      reportStep(4, replayed, replayed
+        ? `The retry returned the original reservation ${original} (Idempotent-Replayed: true); no second unit was taken.`
+        : `The retry was not a replay (status ${res.status}).`);
     }
 
     // Step 5: Saga Checkout Confirmed
     async function runStep5() {
       await switchUser('alice');
+      if (!activeReservation) return alert("Run Step 3 first to create a reservation.");
       document.getElementById('selPaymentSimulation').value = ""; // normal success
-      await actionPlaceOrder();
+      const status = await actionPlaceOrder();
+      reportStep(5, status === "CONFIRMED", `The order's status is ${status ?? 'unknown: it was not accepted'} (expected CONFIRMED).`);
     }
 
     // Step 6: Saga Failure & Auto-Rollback
     async function runStep6() {
       await switchUser('alice');
       generateNewIdempotencyKey();
-      await actionReserve();
+      document.getElementById('txtReserveQty').value = 1;
+      const reserved = await actionReserve();
+      if (!reserved) return;
+      if (reserved.status !== 201) {
+        return reportStep(6, false, `The reservation was refused with ${reserved.status}: ${reserved.data?.detail ?? ''}`);
+      }
       document.getElementById('selPaymentSimulation').value = "FAILED";
-      await actionPlaceOrder();
-      alert("Step 6 Complete! Payment failure injected. Watch Saga cancel order and release stock back to available!");
+      const status = await actionPlaceOrder();
+      document.getElementById('selPaymentSimulation').value = "";
+      // The stock release is a separate message to the inventory service, so it follows the cancellation.
+      let reservation = null;
+      for (let attempt = 0; attempt < 10 && reservation !== "CANCELLED"; attempt++) {
+        const res = await apiRequest("GET", `/api/v1/reservations/${reserved.data.id}`);
+        reservation = res.data?.status;
+        if (reservation !== "CANCELLED") await sleep(500);
+      }
+      onProductSelected();
+      reportStep(6, status === "CANCELLED" && reservation === "CANCELLED",
+        `After the failed payment the order is ${status} and its reservation is ${reservation} (expected CANCELLED for both).`);
     }
 
     // Step 7: BOLA Security Test
@@ -999,9 +1046,7 @@
       if (!activeOrder) return alert("Run Step 5 first to create an order as Alice.");
       await switchUser('bob');
       const res = await apiRequest("GET", `/api/v1/orders/${activeOrder.id}`);
-      if (res.status === 404) {
-        alert("Step 7 Complete! Bob queried Alice's order and received 404 Not Found (BOLA protection verified)!");
-      }
+      reportStep(7, res.status === 404, `Bob asked for Alice's order and got ${res.status} (expected 404).`);
     }
 
     // Step 8: High Concurrency Burst (15 Simultaneous Buyers)
@@ -1009,76 +1054,53 @@
       const productId = document.getElementById('selProduct').value;
       if (!productId) return alert("Select a product first.");
 
-      logConsole("BURST", "Firing 15 simultaneous parallel buyers via Promise.all()...");
-      const attempts = 15;
-      const promises = [];
+      const before = await exactAvailability(productId);
+      if (!before) return reportStep(8, false, "The stock before the burst could not be read.");
 
-      for (let i = 0; i < attempts; i++) {
-        promises.push((async (index) => {
-          const userToken = await mintJwt(crypto.randomUUID(), ["CUSTOMER"]);
+      const buyers = 15;
+      logConsole("BURST", `Firing ${buyers} simultaneous buyers at ${before.availableQuantity} available units...`);
+      const statuses = await Promise.all(Array.from({ length: buyers }, async () => {
+        const userToken = await mintJwt(crypto.randomUUID(), ["CUSTOMER"]);
+        try {
           const res = await fetch(`${BASE_URL}/api/v1/reservations`, {
             method: "POST",
             headers: {
               "Authorization": `Bearer ${userToken}`,
               "Content-Type": "application/json",
-              "Idempotency-Key": `burst-${index}-${Math.random().toString(36).substring(2, 9)}`
+              "Idempotency-Key": crypto.randomUUID()
             },
             body: JSON.stringify({ productId, quantity: 1 })
           });
           return res.status;
-        })(i));
-      }
+        } catch {
+          return "no answer";
+        }
+      }));
 
-      const results = await Promise.all(promises);
-      const successCount = results.filter(s => s === 201).length;
-      const conflictCount = results.filter(s => s === 409).length;
-
-      logConsole("BURST_RESULT", `Contention burst complete: ${successCount} Reserved (201), ${conflictCount} Sold Out (409), 0 Oversold!`);
+      const count = status => statuses.filter(s => s === status).length;
+      const won = count(201);
+      const lost = count(409);
+      const other = statuses.filter(s => s !== 201 && s !== 409);
+      const after = await exactAvailability(productId);
       onProductSelected();
-      alert(`Contention Burst Finished!\n201 Created (Won): ${successCount}\n409 Conflict (Lost): ${conflictCount}\nOversold: 0`);
+      if (!after) return reportStep(8, false, "The stock after the burst could not be read.");
+
+      const conserved = after.availableQuantity + after.reservedQuantity + after.soldQuantity === after.totalQuantity;
+      const ok = conserved && other.length === 0
+        && won === Math.min(buyers, before.availableQuantity)
+        && after.availableQuantity === before.availableQuantity - won;
+      reportStep(8, ok, `Available before: ${before.availableQuantity}, after: ${after.availableQuantity}. `
+        + `Reserved (201): ${won}, sold out (409): ${lost}, other: ${other.length ? other.join(', ') : 0}. `
+        + `Available + reserved + sold ${conserved ? 'equals' : 'DOES NOT EQUAL'} the total of ${after.totalQuantity}.`);
     }
 
     // Initial Startup
     window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('gwHostText').textContent = new URL(BASE_URL).host;
       generateNewIdempotencyKey();
-      if (window.location.search.includes('view=demo')) {
-        await switchUser('alice');
-        await loadProductCatalog();
-        const sel = document.getElementById('selProduct');
-        for (let i = 0; i < sel.options.length; i++) {
-          if (sel.options[i].textContent.includes('Pro Edition Sneaker 99')) {
-            sel.selectedIndex = i;
-            break;
-          }
-        }
-        await onProductSelected();
-        
-        document.getElementById('dispResId').textContent = "01a1a74a-7e18-70db-843e-ae127ce18d1a";
-        document.getElementById('lblResExpires').textContent = new Date(Date.now() + 600000).toLocaleTimeString();
-        document.getElementById('activeReservationBanner').classList.remove('hidden');
-        updateSagaPipeline(4, "CONFIRMED");
-        
-        renderOrderAuditHistory([
-          { fromStatus: null, toStatus: "PENDING_PAYMENT", reason: "Order placed via saga", occurredAt: new Date(Date.now() - 32000).toISOString() },
-          { fromStatus: "PENDING_PAYMENT", toStatus: "CONFIRMED", reason: "Payment authorized (Kafka outbox/inbox)", occurredAt: new Date(Date.now() - 28000).toISOString() }
-        ]);
-        
-        clearConsoleLogs();
-        logConsole("POST", "/api/v1/admin/products", 201, 14);
-        logConsole("GET", "/api/v1/products/01a1a74a-7e18/availability", 200, 4);
-        logConsole("GET", '/api/v1/products/01a1a74a-7e18/availability <span class="text-blue-400">[ETag: "w-01a1a7"]</span>', 304, 2);
-        logConsole("POST", '/api/v1/reservations <span class="text-indigo-300">[Idempotency-Key: idem-a8f1]</span>', 201, 19);
-        logConsole("POST", '/api/v1/reservations <span class="text-emerald-400">[Idempotent-Replayed: true]</span>', 201, 5);
-        logConsole("POST", '/api/v1/orders <span class="text-slate-400">[Location: /api/v1/orders/01a1a74a-ord1]</span>', 202, 24);
-        logConsole("KAFKA", 'Event published: <strong>order.created</strong> ➔ topic: <strong>order-events</strong>', null);
-        logConsole("GET", '/api/v1/orders/01a1a74a-ord1 - Status: <strong class="text-emerald-400">CONFIRMED</strong>', 200, 7);
-        logConsole("BURST", '15 parallel buyers: <strong class="text-emerald-400">10 Won (201)</strong>, <strong class="text-amber-400">5 Lost (409)</strong>, <strong>0 Oversold!</strong>', 200, 48);
-      } else {
-        await switchUser('admin');
-        await loadProductCatalog();
-      }
+      await switchUser('admin');
+      await loadProductCatalog();
     });
   </script>
 </body>
 </html>
-

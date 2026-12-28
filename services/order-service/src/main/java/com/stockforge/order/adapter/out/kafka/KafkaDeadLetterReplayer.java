@@ -31,6 +31,10 @@ import org.springframework.stereotype.Component;
  * event-id header (so the consumer's inbox still deduplicates it). Spring's {@code kafka_dlt-*} diagnostic headers are
  * dropped. The DLT offset is committed only after the republished record was acknowledged, so a crash replays a record
  * at most twice, which the idempotent consumers absorb.
+ *
+ * <p>One call replays only what was in the topic when it started. A message that fails again returns to the dead-letter
+ * topic within milliseconds; without that limit the same call would pick it up and republish it until
+ * {@code maxMessages} was reached.
  */
 @Component
 class KafkaDeadLetterReplayer implements DeadLetterReplayer {
@@ -59,7 +63,8 @@ class KafkaDeadLetterReplayer implements DeadLetterReplayer {
                     .map(info -> new TopicPartition(deadLetterTopic, info.partition()))
                     .toList();
             consumer.assign(partitions);
-            while (replayed < maxMessages) {
+            Map<TopicPartition, Long> endOffsets = consumer.endOffsets(partitions);
+            while (replayed < maxMessages && hasRemaining(consumer, endOffsets)) {
                 ConsumerRecords<String, String> batch = consumer.poll(POLL_TIMEOUT);
                 if (batch.isEmpty()) {
                     break;
@@ -68,16 +73,22 @@ class KafkaDeadLetterReplayer implements DeadLetterReplayer {
                     if (replayed >= maxMessages) {
                         break;
                     }
+                    TopicPartition partition = new TopicPartition(deadLetter.topic(), deadLetter.partition());
+                    if (deadLetter.offset() >= endOffsets.get(partition)) {
+                        continue; // Arrived after this replay started; not committed, so the next replay gets it.
+                    }
                     republish(deadLetter, topic);
-                    consumer.commitSync(Map.of(
-                            new TopicPartition(deadLetter.topic(), deadLetter.partition()),
-                            new OffsetAndMetadata(deadLetter.offset() + 1)));
+                    consumer.commitSync(Map.of(partition, new OffsetAndMetadata(deadLetter.offset() + 1)));
                     replayed++;
                 }
             }
         }
         log.info("Replayed {} message(s) from {}", replayed, deadLetterTopic);
         return replayed;
+    }
+
+    private static boolean hasRemaining(Consumer<String, String> consumer, Map<TopicPartition, Long> endOffsets) {
+        return endOffsets.entrySet().stream().anyMatch(end -> consumer.position(end.getKey()) < end.getValue());
     }
 
     private void republish(ConsumerRecord<String, String> deadLetter, String fallbackTopic) {

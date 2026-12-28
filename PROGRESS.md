@@ -27,27 +27,22 @@ This file is the single source of truth for **where the build is**. Every workin
 | Item | Value |
 | :--- | :--- |
 | Phase | **All six weeks complete** (Tier 1 and Tier 2; Tier 3 Terraform validated, not applied). Remaining items are owner actions and stretch goals, see Next steps |
-| Active branch | `main` (PR #13 merged 2026-10-16; later demo/docs commits went straight to `main`, last `f586b6a`) |
-| Build status | 2026-11-19: `./mvnw verify` (JDK 23, Docker running) **BUILD SUCCESS**, 4 min 48 s: 264 unit/architecture + 86 integration tests, 0 failures, Spotless and Error Prone clean |
-| System test | Full stack in Docker healthy; `scripts/verify-readme.sh` **44/44** README checks pass (incl. one trace across all five services); k6 smoke, flash sale, checkout, spike and soak run; Trivy: 0 CRITICAL / 0 HIGH in all five images |
-| CI on GitHub | **Workflow has never concluded green** (45 runs). Latest real runs (2026-11-04, `52549f7`, `5fa70d1`): 6/7 jobs pass incl. *Build and test* (all ITs) and the full-stack system job; *Trivy* fails at "Set up job" — `aquasecurity/trivy-action@0.33.1` cannot be resolved. Latest push (`f586b6a`, 2026-11-14): no job started — **account locked due to a billing issue** |
-| Last updated | 2026-11-19 |
+| Active branch | `fix/project-audit` (from `main` at `0bb9a0a`), **uncommitted**: the owner reviews, commits and pushes |
+| Build status | 2026-12-28, Spring Boot 4.1.4, JDK 23: 267 unit/architecture + 96 integration tests, 0 failures. Two full `./mvnw verify` runs were green (267 + 95); after the last code change (dead-letter replay, +1 IT) the full run stopped at the gateway when Windows ran out of memory, and the remaining modules were verified in a second run |
+| System test | 2026-12-28: `scripts/verify-readme.sh` **45/45**; after the replay fix 40/40 up to the Grafana step (monitoring containers off to save memory). k6 smoke and flash sale, engineering proof acts 1, 2, 3, 5, invariants and all 8 dashboard steps (headless Edge) pass. Trivy: 0 CRITICAL, 2 HIGH (Ubuntu `login`/`passwd`) per image |
+| CI on GitHub | **Still never concluded green.** The billing lock is gone. Two causes fixed on this branch, not yet proven on GitHub: the Trivy action version did not resolve (now pinned by commit SHA), and the image scan failed on CRITICAL CVEs (0 left locally). The latest `main` run never started |
+| Last updated | 2026-12-28 |
 
 ## Next steps
-1. Owner: resolve the GitHub billing lock (no CI job has started since 2026-11-14).
-2. Fix the Trivy job: pin `aquasecurity/trivy-action` (two `uses:` lines in `.github/workflows/ci.yml`) to an existing
-   release, ideally by commit SHA; then confirm the whole *CI* workflow concludes green and enable branch protection
-   on `main` requiring *Build and test*. Return to feature branches + PRs (recent commits went straight to `main`).
-3. Replace the wildcard CORS policy added with the demo dashboard (`WebSecurityConfiguration`,
-   `setAllowedOriginPatterns("*")`, 2026-11-04) with configured origins (`GatewayProperties`), and record it in
-   docs/security.md.
-4. Owner: review and commit the Session 10 changes (README, showcase GIF, `scripts/demo/`, OpenAPI response docs).
-   Optional: delete the superseded `docs/assets/stockforge-demo.gif` and `scripts/build_demo_gif.py` (nothing links to
-   them any more). Add a CI step that runs `scripts/demo/engineering_proof.py --acts 1 2 3 5` in the *system* job.
-5. Owner: decide the LICENSE (open question below).
-6. Stretch: a 30-min `soak.js`; meet NFR-5 (sold-out P99 < 50 ms) with a gateway-side sold-out flag; mTLS between
-   services; JWKS-based JWT validation; drop the Tomcat/Jackson/lz4 version overrides in `pom.xml` once a Spring Boot
-   release ships those versions.
+1. Owner: review and commit `fix/project-audit`, push, open a PR; then check that every *CI* job actually ran its steps
+   and concluded green. After that, enable branch protection on `main` requiring *Build and test*.
+2. Owner: decide the LICENSE and whether `docs/career/` stays public (open questions below).
+3. Owner, optional clean-up: `docs/assets/stockforge-demo.gif` and `scripts/build_demo_gif.py` are superseded (nothing
+   links to them).
+4. When a Temurin image with Ubuntu's fixed `login`/`passwd` packages appears, raise `JAVA_VERSION` in the `Dockerfile`.
+   Drop the lz4, snappy and Guava pins in `pom.xml` once kafka-clients and grpc-java ship those versions.
+5. Stretch: a 30-min `soak.js`; meet NFR-5 (sold-out P99 < 50 ms) with a gateway-side sold-out flag; mTLS between
+   services; JWKS-based JWT validation.
 
 ---
 
@@ -141,6 +136,8 @@ Short pointers; full reasoning lives in `docs/decisions/`.
 | 2026-10-16 | Counters that alerts read are registered at start-up; saga reasons are a closed enum | POSTMORTEM-007 |
 | 2026-10-16 | CVE fixes as overrides of Spring Boot's version properties until Boot ships them | docs/security.md (image scan) |
 | 2026-10-16 | README promises are an executable check in CI (`scripts/verify-readme.sh`) | `.github/workflows/ci.yml` |
+| 2026-12-28 | CORS and the demo page are off by default; only the local setups enable them | docs/security.md (API8), `GatewayApiIT` |
+| 2026-12-28 | Consumers ignore unknown event fields; a replay covers only what was in the DLT when it started | ADR-012, ADR-014 |
 
 ## Deviations from the specification
 | Spec says | What we do | Why |
@@ -166,16 +163,49 @@ Short pointers; full reasoning lives in `docs/decisions/`.
   a benchmark baseline, not for production use.
 - `grpc_server_seconds` reports business errors (thrown as `StatusRuntimeException`) with `grpc_status_code=UNKNOWN`;
   the problem type is correct for clients, the metric label is not.
-- API docs being disabled by default has no automated test.
 - Hot-row throughput and tail latency are bounded by commit (WAL fsync) latency, because the row lock is held until the
   commit is durable; on Docker Desktop's disk occasional 1–1.5 s fsyncs cause brief 503 bursts (docs/benchmarks).
-- `pom.xml` overrides Spring Boot 4.1.1's Tomcat, Jackson and lz4-java versions for CVE fixes; remove them when Boot
-  catches up.
+- `pom.xml` pins lz4-java, snappy-java and Guava above what kafka-clients and grpc-java bring, for CVE fixes
+  (docs/security.md); remove each pin when the library catches up, and confirm with an image scan.
+- The full stack plus a Maven build needs more memory than the owner's 16 GB machine has free: run them one at a time.
 
 ---
 
 ## Session log
 _Newest first._
+
+### Session 11 — 2026-12-28 — Whole-project audit: leftovers and incorrect things
+**Goal (owner):** go through the whole project and fix everything left over or wrong.
+
+**Bugs fixed (each with a test that failed first)**
+- An added optional event field would have made every such message poison: `EnvelopeCodec` used the services' strict
+  JSON mapper, against ADR-012. `EnvelopeCodecTest`.
+- One dead-letter replay call picked up its own rejects: one poison message was replayed until `maxMessages` (20 of 20 in
+  the test). `KafkaDeadLetterReplayer` now stops at the end offsets it started with. `CheckoutSagaIT`.
+- The gateway allowed CORS from any origin and served the demo page in every environment. Both are now off by default and
+  configurable. `GatewayApiIT.SecureDefaults`, `LocalDemoIT`.
+
+**Other fixes**
+- Demo dashboard: removed a mode that showed made-up results; every step reports what the backend answered; server data
+  is escaped; reads bypass the browser cache (step 8 compared against a stale body). New screenshot from a real run.
+- `verify-readme.sh`: the rate-limit check sends its burst in parallel (one by one it was too slow to empty the bucket on
+  Windows); new check for the dashboard.
+- New race test: eight simultaneous requests with one Idempotency-Key reserve once (open item from Session 9).
+- Two flaky integration tests: the production 100 ms Redis timeout is too short on a busy machine; raised in test config.
+- Spring Boot 4.1.4, Temurin 21.0.13, protoc/gRPC codegen aligned; three CVE pins (docs/security.md).
+- CI: Trivy action pinned by SHA; engineering proof and demo-page comparison added.
+- Terraform (never applied): `/tmp` would not have been writable for the service user on Fargate, and the gateway had no
+  health-check grace period.
+- Docs: wrong numbers, broken or machine-specific links and outdated claims in README, guides, ADRs, runbooks, career notes.
+
+**Problems**
+- Windows ran out of memory three times with the stack and a build side by side; that crashed one test JVM and hung
+  Docker. Not a code fault (`hs_err`: insufficient memory).
+
+**Verification**
+- See Current status. Also: actionlint, shellcheck, `docker compose config`, `promtool test rules`, `terraform fmt` and
+  `validate`, and all Markdown links pass.
+- Not verified: GitHub Actions (needs a push); the Terraform fixes on AWS; engineering proof act 4 (Kafka outage).
 
 ### Session 10 — 2026-11-19 — A demo that shows engineering depth (README GIF, Swagger, proof script)
 **Goal (owner):** the README walkthrough GIF only showed screenshots and the demo UI; replace it with something that

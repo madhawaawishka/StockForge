@@ -1,6 +1,7 @@
 package com.stockforge.gateway.config;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -11,6 +12,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param deadline gRPC deadline of each downstream call, the request's time budget at the edge (spec §23 A)
  * @param paymentSimulationEnabled whether clients may choose the simulated payment outcome; test environments only
+ * @param demoPageEnabled whether to serve the demo page at {@code /}. It contains the local development signing key, so
+ *     it belongs on developer machines only
+ * @param corsAllowedOrigins origin patterns whose pages may call the API from a browser, for example
+ *     {@code http://localhost:[*]}; empty means same-origin only
  * @param jwt token validation settings
  * @param rateLimit per-client limits (spec §23 C)
  */
@@ -18,6 +23,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record GatewayProperties(
         @DefaultValue("2s") Duration deadline,
         @DefaultValue("false") boolean paymentSimulationEnabled,
+        @DefaultValue("false") boolean demoPageEnabled,
+        @DefaultValue List<String> corsAllowedOrigins,
         Jwt jwt,
         @DefaultValue RateLimit rateLimit) {
 
@@ -25,6 +32,7 @@ public record GatewayProperties(
         if (jwt == null) {
             throw new IllegalArgumentException("gateway.jwt.* must be configured (GATEWAY_JWT_SECRET is required)");
         }
+        corsAllowedOrigins = List.copyOf(corsAllowedOrigins);
     }
 
     /**

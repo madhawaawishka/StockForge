@@ -10,7 +10,7 @@
 # Stage 3 is the runtime: a JRE only (no compiler, no Maven, no sources), running as an unprivileged user.
 
 # Temurin patch release: base-image OS packages (OpenSSL, GnuPG) are patched with it; Dependabot proposes updates.
-ARG JAVA_VERSION=21.0.12.1_1
+ARG JAVA_VERSION=21.0.13.1_2
 
 FROM eclipse-temurin:${JAVA_VERSION}-jdk-noble AS build
 ARG SERVICE
@@ -44,6 +44,9 @@ COPY --from=layers /layers/extracted/spring-boot-loader/ ./
 COPY --from=layers /layers/extracted/snapshot-dependencies/ ./
 COPY --from=layers /layers/extracted/application/ ./
 USER 10001:10001
+# The root file system is read-only at run time and Tomcat needs /tmp. ECS mounts a task volume as root:root 0755, which
+# this user could not write to, unless the image declares the path: then the volume inherits its 1777 mode.
+VOLUME ["/tmp"]
 # Size the heap from the container's memory limit, and let the orchestrator restart a JVM that ran out of memory
 # rather than keep a half-broken one alive. G1 is chosen explicitly: with fewer than 2 CPUs or 1792 MB the JVM would
 # silently pick the stop-the-world Serial collector (found by profiling the gateway, docs/benchmarks/README.md).

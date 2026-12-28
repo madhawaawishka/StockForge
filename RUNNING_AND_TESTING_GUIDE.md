@@ -6,12 +6,14 @@ This document is your hands-on reference manual for starting, executing, testing
 
 ## 1. Web Portals & Service Endpoints
 
+The gateway URLs and commands below use port **8088**, as set by [`.env.example`](.env.example) (`cp .env.example .env`). Without a `.env` file the gateway is on 8080.
+
 When the stack is running, open these URLs in your web browser:
 
 | Portal / Tool | URL | Default Credentials / Purpose |
 | :--- | :--- | :--- |
 | **Interactive Web Demo Dashboard** | [http://localhost:8088/](http://localhost:8088/) | Complete interactive showcase: User switcher (Admin/Alice/Bob), live stock bars, saga tracker, and 8-step demo accordion |
-| **Swagger UI (OpenAPI)** | [http://localhost:8088/swagger-ui.html](http://localhost:8088/swagger-ui.html) | Interactive REST API tester & documentation (port 8088 via `.env`) |
+| **Swagger UI (OpenAPI)** | [http://localhost:8088/swagger-ui.html](http://localhost:8088/swagger-ui.html) | Interactive REST API tester & documentation |
 | **Grafana** | [http://localhost:3000](http://localhost:3000) | Anonymous Admin. Pre-built *StockForge* dashboards |
 | **Prometheus** | [http://localhost:9090](http://localhost:9090) | Alerts & SLO recording rules at `/alerts` |
 | **Kafka UI** | [http://localhost:8090](http://localhost:8090) | Browse Kafka topics, event payloads, consumer groups & lag |
@@ -22,7 +24,7 @@ When the stack is running, open these URLs in your web browser:
 
 ## 2. Starting & Stopping the Entire Application
 
-Make sure **Docker Desktop** is running. Open **PowerShell** or **Git Bash** in the repository root directory (`c:\Users\Madhawa\Desktop\Dev\StockForge`):
+Make sure **Docker Desktop** is running. Open **PowerShell** or **Git Bash** in the repository root directory:
 
 ### Start the full platform (all 5 services + infrastructure + observability + Kafka UI):
 ```bash
@@ -56,7 +58,7 @@ docker compose --profile apps --profile tools down
 
 Instead, use one of the two standard incremental rebuild approaches:
 
-#### Approach 1: Rebuild ONLY the single service you modified (FASTEST — 5 to 15 seconds)
+#### Approach 1: Rebuild ONLY the single service you modified (fastest)
 If you only changed code in one service (e.g. `api-gateway`, `inventory-service`, `order-service`, `payment-service`, or `notification-worker`):
 ```bash
 # Rebuilds and restarts ONLY the modified service container:
@@ -69,7 +71,7 @@ docker compose --profile apps up -d --build inventory-service
 *(Postgres, Redis, Kafka, Grafana, and all other microservices remain completely running without losing any state or data!)*
 
 #### Approach 2: Rebuild all services that have code changes
-If you modified shared libraries (`libs/proto`, `libs/outbox-starter`) or multiple services:
+If you modified shared libraries (`libs/proto`, `libs/event-schemas`, `libs/messaging`) or multiple services:
 ```bash
 docker compose --profile apps --profile tools up -d --build --wait
 ```
@@ -114,19 +116,16 @@ BOB=$(python scripts/dev-token.py)
 
 ### Activity 0: Interactive Web Showcase (The 1-Click Recommended Demo)
 
-There are 3 convenient ways to open and run the interactive HTML dashboard:
+There are two ways to open and run the interactive HTML dashboard:
 
 * **Method 1: Direct via Gateway (Recommended — Zero Setup)**
   With the Docker stack running, open your web browser to:
   👉 **[http://localhost:8088/](http://localhost:8088/)**
-  The Spring Boot API Gateway automatically serves the static dashboard directly with pre-configured CORS and security headers.
+  The gateway serves the dashboard itself. This is a local development feature: it is off unless `GATEWAY_DEMO_PAGE_ENABLED=true`, which `docker-compose.yml` and the `local` profile set.
 
-* **Method 2: Open `web/index.html` Directly from Windows Explorer / Browser**
-  Double-click [`web/index.html`](web/index.html) or open `file:///c:/Users/Madhawa/Desktop/Dev/StockForge/web/index.html` in Chrome or Edge.
-  The dashboard automatically detects that it is running locally and points all API calls to `http://localhost:8088`.
-
-* **Method 3: VS Code Live Server / Local Web Server**
-  Right-click `web/index.html` in VS Code and select **"Open with Live Server"** (or run `python -m http.server 3000` inside the `web` folder). The dashboard connects directly to the gateway at `http://localhost:8088`.
+* **Method 2: VS Code Live Server / Local Web Server (while editing the page)**
+  Serve the `web` folder, for example with `python -m http.server 5500 --directory web`, and name the gateway in the URL:
+  `http://localhost:5500/?gateway=http://localhost:8088`. The local stack allows cross-origin calls from `localhost` and `127.0.0.1` only (`GATEWAY_CORS_ALLOWED_ORIGINS`), so opening the file directly (`file://`) does not work.
 
 #### Key Features Built into the Web Interface:
 1. **Zero-Configuration Caller Switching**:
@@ -137,13 +136,13 @@ There are 3 convenient ways to open and run the interactive HTML dashboard:
    - Expand the **Interactive Guided Demo Sequence** accordion at the top of the page.
    - Click each step sequentially (**Run Step 1** through **Run Step 8**) to demonstrate all distributed systems and backend capabilities:
      - **Step 1 — Create Flash-Sale Product (Admin)**: Mints UUIDv7 product with stock conservation invariants (`available + reserved + sold = total`).
-     - **Step 2 — Check Availability & ETag Caching (Alice)**: Performs conditional GET with `If-None-Match` to demonstrate Redis single-flight caching and `304 Not Modified`.
+     - **Step 2 — Check Availability & ETag Caching (Alice)**: Performs conditional GET with `If-None-Match` and gets `304 Not Modified` while nothing changed.
      - **Step 3 — Reserve Stock Atomically (Alice)**: Issues an atomic conditional SQL update (`WHERE available_quantity >= qty`) with mandatory `Idempotency-Key`.
      - **Step 4 — Verify At-Most-Once Idempotent Replay**: Re-sends the identical reservation payload. Confirms header `Idempotent-Replayed: true` and zero extra stock deduction.
      - **Step 5 — Happy-Path Saga Checkout**: Submits order via `202 Accepted + Location`, triggers Kafka asynchronous saga, and watches the state machine advance to `CONFIRMED`.
      - **Step 6 — Saga Failure & Automatic Compensation**: Injects `X-Payment-Simulation: FAILED`, triggers compensating transactions, transitions order to `CANCELLED`, restores stock to `AVAILABLE`, and fires a cancellation notification.
-     - **Step 7 — Broken Object-Level Authorization (BOLA Defense)**: Switches to Bob and attempts to read Alice's order. Shows that the gateway returns `404 Not Found` instead of `403`, preventing ID enumeration (OWASP API Top 10 #1).
-     - **Step 8 — High-Concurrency Flash-Sale Burst**: Fires 15 parallel simulated buyers competing for remaining stock via `Promise.all()`. Proves database row-locking prevents lost updates: winners get `201 Created`, losers get clean `409 Conflict`, and zero items are oversold.
+     - **Step 7 — Broken Object-Level Authorization (BOLA Defense)**: Switches to Bob and attempts to read Alice's order. Shows that the API returns `404 Not Found` instead of `403`, preventing ID enumeration (OWASP API Top 10 #1).
+     - **Step 8 — High-Concurrency Flash-Sale Burst**: Fires 15 parallel simulated buyers at the remaining stock, then compares the stock before and after: the number of winners (`201 Created`) must equal the units that left the available stock, and everyone else gets `409 Conflict`.
 3. **Live Product & Stock Distribution Meter**:
    - Visual multi-color bar displaying real-time allocation of Available (Green), Reserved (Yellow), and Sold (Indigo) quantities.
 4. **Saga State Machine Stepper & Audit History**:
@@ -221,7 +220,7 @@ curl.exe -i -s -X POST http://localhost:8088/api/v1/orders `
 #### 6. Inspect the Order Status & History:
 ```powershell
 $orders = curl.exe -s http://localhost:8088/api/v1/orders -H "Authorization: Bearer $ALICE" | ConvertFrom-Json
-$ORDER_ID = $orders.orders[0].id
+$ORDER_ID = $orders.items[0].id
 
 curl.exe -s http://localhost:8088/api/v1/orders/$ORDER_ID -H "Authorization: Bearer $ALICE" | ConvertTo-Json -Depth 5
 ```
@@ -249,7 +248,7 @@ curl.exe -i -s -X POST http://localhost:8088/api/v1/orders `
   -d "{`"reservationId`":`"$($res2.id)`"}"
 
 # 3. Check Order status after 1-2 seconds:
-$failedOrder = (curl.exe -s http://localhost:8088/api/v1/orders -H "Authorization: Bearer $ALICE" | ConvertFrom-Json).orders[0]
+$failedOrder = (curl.exe -s http://localhost:8088/api/v1/orders -H "Authorization: Bearer $ALICE" | ConvertFrom-Json).items[0]
 Write-Host "Order Status:" $failedOrder.status
 ```
 **What happens under the hood:**
@@ -325,7 +324,7 @@ FROM ordering.processed_events ORDER BY processed_at DESC LIMIT 5;
 ```
 
 ### 2. Run the Invariant Verification Script
-Mathematically prove that no stock is negative, all buckets sum to total, and all service states align:
+Check that no stock is negative, all buckets sum to total, and all service states align:
 
 ```powershell
 # In PowerShell:
@@ -350,21 +349,21 @@ KEYS stockforge:*
 # View cached product:
 GET stockforge:product:<product_id>
 # View rate limit token bucket:
-HGETALL stockforge:rate-limit:reservation:<user_id>
+HGETALL stockforge:rate-limit:reservations:<user_id>
 ```
 
 ---
 
 ## 6. How to Run Automated Verification & Test Suites
 
-### 1. Automated System & README Verification (44 Live Checks)
+### 1. Automated System & README Verification (45 Live Checks)
 With Docker containers running, run the comprehensive verification suite in Git Bash:
 ```bash
-bash scripts/verify-readme.sh
+BASE_URL=http://localhost:8088 bash scripts/verify-readme.sh
 ```
-*(Executes 44 end-to-end checks covering checkout walkthrough, all status codes [201, 202, 304, 400, 401, 403, 404, 409, 422, 429], BOLA security, DLT replay, Prometheus alert rules, Kafka UI, and traces across all 5 services!)*
+*(Executes 45 end-to-end checks covering checkout walkthrough, all status codes [201, 202, 304, 400, 401, 403, 404, 409, 422, 429], BOLA security, DLT replay, Prometheus alert rules, Kafka UI, and traces across all 5 services!)*
 
-### 2. Maven Reactor Build & Integration Tests (Requires JDK 21 on Host)
+### 2. Maven Reactor Build & Integration Tests (requires JDK 21 or newer and Docker)
 ```powershell
 # In PowerShell:
 .\mvnw.cmd verify

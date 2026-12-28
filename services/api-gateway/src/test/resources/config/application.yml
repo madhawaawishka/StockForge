@@ -20,6 +20,11 @@ management:
         enabled: false
 
 spring:
+  data:
+    redis:
+      # Production treats a Redis slower than 100 ms as unavailable and fails open (ADR-010). On a busy build machine the
+      # first command can exceed that, a request then takes no token, and the rate-limit test fails at random.
+      timeout: 5s
   autoconfigure:
     # The fake downstream services run in this test's in-process gRPC server. Spring would protect that server with
     # the gateway's own JWT resource server, which real Inventory/Order servers do not have; turn it off for the fakes.

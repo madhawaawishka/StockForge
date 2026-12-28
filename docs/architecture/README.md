@@ -24,7 +24,7 @@ flowchart LR
 
 There is no identity provider in the repository: the gateway validates HS256 tokens signed with a configured key
 ([`scripts/dev-token.py`](../../scripts/dev-token.py) mints them locally). A real deployment would point the resource
-server at an issuer's JWKS endpoint; nothing else changes (ADR-011).
+server at an issuer's JWKS endpoint, which replaces one bean, the `JwtDecoder` (ADR-011).
 
 ## 2. Containers (C4 level 2)
 

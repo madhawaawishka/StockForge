@@ -17,10 +17,11 @@ transient (database restart, lock timeout), some permanent (a malformed or unkno
   runs inside a listener).
 - Operators inspect dead letters (Kafka UI, `kafka-console-consumer`) and replay them with
   `POST /api/v1/admin/dead-letters/{topic}/replay` (admin-only, audited, topic whitelist). Replays are safe because
-  consumers are idempotent (ADR-008).
+  consumers are idempotent (ADR-008). One call replays only what was in the dead-letter topic when it started, so a
+  message that fails again is not picked up twice by the same call.
 
 ## Consequences
-- A poison message delays its partition by at most the retry budget (≈ 8 s), never indefinitely.
+- A poison message delays its partition by at most the retry budget (≈ 3.5 s of backoff plus four processing attempts), never indefinitely.
 - Dead-lettering is counted (`stockforge_kafka_dead_lettered_total{topic}`) and alerts (`MessagesDeadLettered`).
 - Non-blocking retry topics were not used: they reorder messages of one aggregate, which the saga relies on.
 

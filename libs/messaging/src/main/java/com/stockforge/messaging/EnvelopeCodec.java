@@ -4,6 +4,7 @@ import com.stockforge.events.EventEnvelope;
 import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,8 +16,15 @@ public final class EnvelopeCodec {
 
     private final JsonMapper json;
 
+    /**
+     * @param json the service's mapper. The services make it strict so that their REST APIs reject unknown fields; for
+     *     messages a copy ignores them, because a producer may add optional fields before its consumers know them
+     *     (ADR-012).
+     */
     public EnvelopeCodec(JsonMapper json) {
-        this.json = json;
+        this.json = json.rebuild()
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
     }
 
     String encode(EventEnvelope<?> envelope) {

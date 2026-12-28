@@ -37,7 +37,7 @@ gRPC, Docker, Terraform (AWS) · github.com/madhawaawishka/StockForge
   and PostgreSQL CHECK constraints (`available + reserved + sold = total`); validated invariant preservation across
   randomized operation sequences with **jqwik property-based tests**.
 - **Software Architecture & Clean Code:** Enforced strict **Hexagonal Architecture across 5 services with ArchUnit CI rules**,
-  schema-per-service database isolation, time-ordered **UUIDv7** primary keys for B-tree index locality, and Spring Data JDBC
+  schema-per-service database isolation, time-ordered **UUIDv7** primary keys for B-tree index locality, and Spring's `JdbcClient`
   with explicit SQL to eliminate ORM overhead.
 
 ## Shorter variant (three lines)
@@ -57,4 +57,4 @@ gRPC, Docker, Terraform (AWS) · github.com/madhawaawishka/StockForge
   fewer (ADR-002, ADR-007).
 - If using the **BOLA bullet**: Know why `404 Not Found` was returned instead of `403 Forbidden` (OWASP API Top 10 recommendation; avoids confirming object existence to an attacker scanning IDs).
 - If using the **Write Skew bullet**: Know why READ COMMITTED allows write skew on multi-row inserts (`SELECT SUM ... INSERT`), and how the single counter row with a conditional update and DB CHECK constraint closes it (`PurchaseLimitWriteSkewIT`).
-- If using the **Architecture bullet**: Know why Spring Data JDBC was chosen over JPA/Hibernate (ADR-003: explicit SQL control, zero dirty-checking or session overhead, and preventing ORM connections from being held during contention).
+- If using the **Architecture bullet**: Know why `JdbcClient` with hand-written SQL was chosen over JPA/Hibernate and Spring Data JDBC (ADR-003: both generate SQL, and here the exact statement is the concurrency control).

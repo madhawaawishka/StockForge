@@ -3,7 +3,7 @@
 **Alert:** `MessagesDeadLettered` — `increase(stockforge_kafka_dead_lettered_total[5m]) > 0` · **Severity:** warning
 
 ## What it means
-A consumer failed a message 4 times (exponential backoff, ≈ 8 s in total) or could not decode it at all, and moved it
+A consumer failed a message 4 times (exponential backoff, ≈ 3.5 s of waiting in total) or could not decode it at all, and moved it
 to `<topic>.DLT` on the same partition (ADR-014). The partition is no longer blocked, but the step that message
 carried — confirming a reservation, charging a payment, notifying a customer — has not happened.
 
@@ -34,7 +34,8 @@ Search the consumer's logs for the event id (`stockforge-event-id` header) or th
     "http://localhost:8080/api/v1/admin/dead-letters/payment-events/replay?maxMessages=100"
   ```
   Replays are safe: consumers deduplicate by event id (ADR-008), so a message that partly succeeded is not applied twice.
-- **Poison message** (`PoisonMessageException`: undecodable or unknown type): replaying will dead-letter it again. It
+- **Poison message** (`PoisonMessageException`: undecodable or unknown type): replaying will dead-letter it again (each
+  call sends a message at most once). It
   usually means a producer and consumer disagree on a contract (ADR-012) — fix and deploy the consumer first.
 
 ## Follow-up

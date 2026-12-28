@@ -58,7 +58,8 @@ bigger pool would have added more waiters on the same row ([pool sizing](../benc
 
 **Zero-downtime schema changes?** Expand/contract: add nullable columns or new tables, deploy code that writes both,
 backfill, switch reads, then drop the old. Example here: `V3__saga_state_messaging_and_audit.sql` adds `saga_step`,
-backfills it from `status`, and only then adds the NOT NULL and CHECK constraints.
+backfills it from `status`, and only then adds the NOT NULL and CHECK constraints. It does all of that in one
+migration, which is fine before the first release; with live traffic the constraints would be a later release.
 
 ## Caching
 **Why not Redis as the inventory truth?** Redis is not where transactions, constraints and durability live. Redis
